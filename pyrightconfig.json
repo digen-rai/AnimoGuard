@@ -1,0 +1,7 @@
+{
+  "venvPath": "/opt/homebrew/Caskroom/miniconda/base/envs",
+  "venv": "animoguard_env",
+  "extraPaths": [
+    "./src2"
+  ]
+}

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnimoGuard - Real-time Intelligent Emotion & CCTV Shield</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Load Chart.js for premium dark-themed analytics visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <!-- Login Overlay -->
+    <div id="login-overlay" class="login-overlay" style="display: none;">
+        <div class="login-card">
+            <div class="login-header">
+                <div class="shield-logo">🛡️</div>
+                <h2>AnimoGuard Access Gate</h2>
+                <p>Protected biometric environment. Authenticate to proceed.</p>
+            </div>
+            <div class="login-body">
+                <div class="input-wrapper">
+                    <input type="password" id="login-password" placeholder="Enter System Password" onkeydown="if(event.key === 'Enter') submitLogin()">
+                </div>
+                <button class="login-btn" onclick="submitLogin()">Verify Identity</button>
+                <div id="login-error" class="login-error"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container" id="app-container" style="display: none;">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="logo">
+                <div class="icon">👁️</div>
+                <div class="brand">
+                    <h1>AnimoGuard</h1>
+                    <span class="badge">Shield Active</span>
+                </div>
+            </div>
+
+            <!-- Tab Menu -->
+            <div class="control-group">
+                <h3>Navigation</h3>
+                <div class="tab-menu">
+                    <button class="tab-btn active" data-tab="live" onclick="switchTab('live')">
+                        <span class="tab-icon">🎥</span> Live Stream
+                    </button>
+                    <button class="tab-btn" data-tab="analytics" onclick="switchTab('analytics')">
+                        <span class="tab-icon">📊</span> Analytics
+                    </button>
+                    <button class="tab-btn" data-tab="alerts" onclick="switchTab('alerts')">
+                        <span class="tab-icon">🔔</span> Alert History
+                    </button>
+                    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">
+                        <span class="tab-icon">⚙️</span> Control Center
+                    </button>
+                </div>
+            </div>
+
+            <!-- Model Selector (Sticky in Sidebar) -->
+            <div class="control-group" id="model-selector-group">
+                <h3>Detection Model</h3>
+                <div class="model-selector">
+                    <button class="model-btn active" data-model="haar" onclick="setModel('haar')">
+                        <span class="model-name">Haar Cascade</span>
+                        <span class="model-desc">Lowest Latency</span>
+                    </button>
+                    <button class="model-btn" data-model="hog" onclick="setModel('hog')">
+                        <span class="model-name">HOG Classifier</span>
+                        <span class="model-desc">CPU Balanced</span>
+                    </button>
+                    <button class="model-btn" data-model="cnn" onclick="setModel('cnn')">
+                        <span class="model-name">CNN Model</span>
+                        <span class="model-desc">Max Precision</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Global Actions -->
+            <div class="control-group">
+                <h3>Quick Actions</h3>
+                <button class="action-btn" id="manual-retrain" onclick="manualRetrain()">
+                    🔄 Retrain AI Index
+                </button>
+                <button class="action-btn logout-btn" onclick="submitLogout()">
+                    🚪 Terminate Session
+                </button>
+                <div id="retrain-status" class="action-status"></div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- 1. Live Feed Tab -->
+            <div id="live-tab" class="tab-content active">
+                <div class="bento-grid">
+                    <!-- Live Feed Display -->
+                    <div class="bento-card video-card col-span-2">
+                        <div class="card-header">
+                            <div class="header-left">
+                                <span class="live-pulse"></span>
+                                <h2>Primary Camera Intake</h2>
+                                <span id="intruder-counter-badge" style="display: none; background: #ef4444; color: #ffffff; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: 600; margin-left: 10px; animation: pulse 1.5s infinite;">0 INTRUDERS</span>
+                            </div>
+                            <div class="performance-bar" id="hud-perf">
+                                FPS: -- | PROC: --
+                            </div>
+                        </div>
+                        <div class="video-container" id="main-display">
+                            <div class="camera-grid" id="camera-feeds-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; width: 100%; height: 100%;">
+                                <!-- Rendered dynamically -->
+                            </div>
+                        </div>
+                        <div id="result-view" class="video-container" style="display:none;">
+                            <button class="back-btn" onclick="backToLive()">← Back to Live</button>
+                            <img id="result-image" class="video-feed">
+                        </div>
+                    </div>
+
+                    <!-- Live Metric Stats -->
+                    <div class="bento-card stats-card">
+                        <div class="card-header">
+                            <h2>Biometric Overlay</h2>
+                        </div>
+                        <div class="stats-grid">
+                            <div class="metric-card">
+                                <span class="metric-label">Subject Count</span>
+                                <span class="metric-value" id="face-count">0</span>
+                            </div>
+                            <div class="metric-card">
+                                <span class="metric-label">Identified Target</span>
+                                <div class="badge-list" id="names-list">
+                                    <span class="placeholder">Scanning...</span>
+                                </div>
+                            </div>
+                            <div class="metric-card">
+                                <span class="metric-label">Dominant Emotion</span>
+                                <div class="badge-list" id="emotions-list">
+                                    <span class="placeholder">Analyzing...</span>
+                                </div>
+                            </div>
+                            <div class="metric-card">
+                                <span class="metric-label">Spatial Proximity</span>
+                                <div class="badge-list" id="distances-list">
+                                    <span class="placeholder">Measuring...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Alert Feed -->
+                    <div class="bento-card alert-card">
+                        <div class="card-header">
+                            <h2>Security Alerts</h2>
+                            <span class="alert-count-badge" id="alert-badge">0 NEW</span>
+                        </div>
+                        <div class="alert-feed-list" id="alert-feed-list">
+                            <!-- Populated in real-time by SSE -->
+                            <div class="feed-placeholder">Monitoring secure perimeter for stress indicators...</div>
+                        </div>
+                    </div>
+
+                    <!-- Upload File Box -->
+                    <div class="bento-card upload-card">
+                        <div class="card-header">
+                            <h2>Static File Audit</h2>
+                        </div>
+                        <div class="upload-area">
+                            <input type="file" id="file-input" accept="image/*,video/*" style="display:none">
+                            <div class="drop-zone" onclick="document.getElementById('file-input').click()">
+                                <span class="upload-icon">📁</span>
+                                <p>Click to upload image/video for processing</p>
+                            </div>
+                            <div id="upload-status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Analytics Tab -->
+            <div id="analytics-tab" class="tab-content" style="display: none;">
+                <div class="bento-grid">
+                    <!-- Key Statistics Cards -->
+                    <div class="bento-card mini-metric">
+                        <span class="metric-label">Logged Anomalies</span>
+                        <span class="metric-value text-danger" id="total-alerts-val">0</span>
+                    </div>
+                    <div class="bento-card mini-metric">
+                        <span class="metric-label">Registered Personnel</span>
+                        <span class="metric-value" id="personnel-count-val">0</span>
+                    </div>
+                    <div class="bento-card mini-metric">
+                        <span class="metric-label">System State</span>
+                        <span class="metric-value text-success">ONLINE</span>
+                    </div>
+
+                    <!-- Charts row -->
+                    <div class="bento-card chart-card col-span-2">
+                        <div class="card-header">
+                            <h2>Stress Intensity Timeline</h2>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="timelineChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bento-card chart-card">
+                        <div class="card-header">
+                            <h2>Emotion Distribution</h2>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="emotionChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Event Log Table -->
+                    <div class="bento-card log-card col-span-3">
+                        <div class="card-header">
+                            <h2>Historical Event Log</h2>
+                            <button class="btn-clear" onclick="triggerDBPrune()">Purge Log Cache</button>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="event-table">
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>Subject</th>
+                                        <th>Event Type</th>
+                                        <th>Dominant Emotion</th>
+                                        <th>Stress Score</th>
+                                        <th>Incident details</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="event-log-tbody">
+                                    <tr>
+                                        <td colspan="6" class="placeholder-row">No records found.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Alert History Tab -->
+            <div id="alerts-tab" class="tab-content" style="display: none;">
+                <div class="bento-grid">
+                    <!-- Filters Panel -->
+                    <div class="bento-card settings-panel col-span-3">
+                        <div class="card-header">
+                            <h2>Filter Alerts</h2>
+                        </div>
+                        <div class="settings-form inline-filters">
+                            <div class="form-group">
+                                <label for="filter-name">Subject Name</label>
+                                <input type="text" id="filter-name" class="form-control" placeholder="All Subjects">
+                            </div>
+                            <div class="form-group">
+                                <label for="filter-type">Event Type</label>
+                                <select id="filter-type" class="form-control">
+                                    <option value="">All Types</option>
+                                    <option value="HIGH_STRESS">HIGH_STRESS</option>
+                                    <option value="HIGH_STRESS_UNKNOWN">HIGH_STRESS_UNKNOWN</option>
+                                    <option value="INTRUDER">INTRUDER</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="filter-from">From Date</label>
+                                <input type="datetime-local" id="filter-from" class="form-control">
+                            </div>
+                            <div class="form-group">
+                                <label for="filter-to">To Date</label>
+                                <input type="datetime-local" id="filter-to" class="form-control">
+                            </div>
+                            <div style="display: flex; gap: 10px; align-items: flex-end; margin-top: 15px;">
+                                <button class="btn-primary" onclick="queryAlerts()">Search</button>
+                                <button class="btn-secondary" onclick="exportAlertsCSV()">Export CSV</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Alerts List Table -->
+                    <div class="bento-card log-card col-span-3">
+                        <div class="card-header">
+                            <h2>Alert Log</h2>
+                            <span class="help-text">Showing results matching filters</span>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="event-table">
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>Subject</th>
+                                        <th>Event Type</th>
+                                        <th>Dominant Emotion</th>
+                                        <th>Stress Score</th>
+                                        <th>Camera</th>
+                                        <th>Details</th>
+                                        <th>Media</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="alerts-tab-tbody">
+                                    <tr>
+                                        <td colspan="8" class="placeholder-row">Search to see results.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px; background: rgba(30, 41, 59, 0.5); border-radius: 0 0 12px 12px; border-top: 1px solid rgba(51, 65, 85, 0.5);">
+                            <button id="btn-alerts-prev" class="btn-secondary btn-sm" onclick="changeAlertsPage(-1)" disabled>Previous</button>
+                            <span id="alerts-page-num" style="color: #94a3b8; font-size: 0.9rem;">Page 1</span>
+                            <button id="btn-alerts-next" class="btn-secondary btn-sm" onclick="changeAlertsPage(1)" disabled>Next</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Settings Control Center Tab -->
+            <div id="settings-tab" class="tab-content" style="display: none;">
+                <div class="bento-grid">
+                    <!-- Camera Registry Manager -->
+                    <div class="bento-card settings-panel col-span-2">
+                        <div class="card-header">
+                            <h2>Camera Registry Manager</h2>
+                        </div>
+                        <div class="settings-form">
+                            <!-- Configured Cameras List -->
+                            <div class="camera-list-container" style="margin-bottom: 20px;">
+                                <h3 style="color: #94a3b8; font-size: 1rem; border-bottom: 1px solid rgba(51, 65, 85, 0.5); padding-bottom: 8px;">Configured Devices</h3>
+                                <div id="settings-camera-list" style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-height: 250px; overflow-y: auto;">
+                                    <!-- Populated dynamically -->
+                                    <div class="placeholder" style="color: #64748b; font-size: 0.9rem;">Loading cameras...</div>
+                                </div>
+                            </div>
+                            
+                            <!-- Add Camera Form -->
+                            <div class="add-camera-form" style="border-top: 1px solid rgba(51, 65, 85, 0.3); padding-top: 15px;">
+                                <h3 style="color: #94a3b8; font-size: 1rem; margin-bottom: 10px;">Register New Camera Stream</h3>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                    <div>
+                                        <label for="new-camera-id" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">Camera ID (slug, e.g. cam_1)</label>
+                                        <input type="text" id="new-camera-id" class="form-control" placeholder="cam_1">
+                                    </div>
+                                    <div>
+                                        <label for="new-camera-label" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">Display Name / Location</label>
+                                        <input type="text" id="new-camera-label" class="form-control" placeholder="Front Entrance">
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label for="new-camera-source" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">Source Input (Webcam index or RTSP URL)</label>
+                                    <input type="text" id="new-camera-source" class="form-control" placeholder="0 or rtsp://username:password@ip:port/h264">
+                                </div>
+                                <button class="btn-primary" onclick="addCameraDevice()">Register Camera Stream</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- System Thresholds & Retention -->
+                    <div class="bento-card settings-panel col-span-1">
+                        <div class="card-header">
+                            <h2>Analytics & Thresholds</h2>
+                        </div>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label for="setting-stress-threshold">Stress Severity Alert Threshold: <span id="val-stress-threshold">70</span>%</label>
+                                <input type="range" id="setting-stress-threshold" min="30" max="95" step="5" class="slider" oninput="document.getElementById('val-stress-threshold').textContent = this.value" onchange="saveSettings()">
+                                <span class="help-text">Alerts trigger when rolling buffer exceeds this threshold.</span>
+                            </div>
+                            <div class="form-group">
+                                <label for="setting-stress-cooldown">Stress Severity Alert Cooldown: <span id="val-stress-cooldown">30</span> Seconds</label>
+                                <input type="range" id="setting-stress-cooldown" min="5" max="300" step="5" class="slider" oninput="document.getElementById('val-stress-cooldown').textContent = this.value" onchange="saveSettings()">
+                                <span class="help-text">Alert cooldown period to prevent alert fatigue.</span>
+                            </div>
+                            <div class="form-group">
+                                <label for="setting-retention-days">Log Data Retention Limit: <span id="val-retention-days">7</span> Days</label>
+                                <input type="range" id="setting-retention-days" min="1" max="30" step="1" class="slider" oninput="document.getElementById('val-retention-days').textContent = this.value" onchange="saveSettings()">
+                                <span class="help-text">SQLite records older than this limit are purged daily.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Webhooks Configuration -->
+                    <div class="bento-card settings-panel col-span-2">
+                        <div class="card-header">
+                            <h2>Webhook Callbacks</h2>
+                        </div>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label for="webhook-url-input">Register Callback Target URL</label>
+                                <div class="inline-input-group">
+                                    <input type="url" id="webhook-url-input" class="form-control" placeholder="https://api.yourdomain.com/webhook">
+                                    <button class="btn-primary" onclick="registerWebhook()">Add URL</button>
+                                </div>
+                                <span class="help-text">Stress alarms send an HTTP POST event payload to these URLs.</span>
+                            </div>
+                            <div class="webhook-list-container">
+                                <h3>Registered Endpoints</h3>
+                                <div class="webhook-list" id="webhook-list">
+                                    <!-- Populated dynamically -->
+                                    <div class="placeholder">No webhook endpoints configured.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Continuous Video Recording -->
+                    <div class="bento-card settings-panel col-span-1">
+                        <div class="card-header">
+                            <h2>Video Recording Settings</h2>
+                        </div>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label class="consent-label" style="margin-bottom: 15px;">
+                                    <input type="checkbox" id="setting-recording-enabled" onchange="saveSettings()">
+                                    <span class="checkbox-box"></span>
+                                    Enable Continuous Recording
+                                </label>
+                            </div>
+                            <div class="form-group">
+                                <label for="setting-recording-quality">Recording Quality: <span id="val-recording-quality">80</span>%</label>
+                                <input type="range" id="setting-recording-quality" min="50" max="100" step="5" class="slider" oninput="document.getElementById('val-recording-quality').textContent = this.value" onchange="saveSettings()">
+                            </div>
+                            <div class="form-group">
+                                <label for="setting-storage-limit">Storage Limit (GB)</label>
+                                <input type="number" id="setting-storage-limit" class="form-control" min="1" max="1000" onchange="saveSettings()">
+                                <span class="help-text">Auto-deletes oldest clips when exceeded.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Email Notification Configuration -->
+                    <div class="bento-card settings-panel col-span-2">
+                        <div class="card-header">
+                            <h2>Email Alerts (SMTP)</h2>
+                        </div>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label class="consent-label" style="margin-bottom: 15px;">
+                                    <input type="checkbox" id="setting-email-alerts-enabled">
+                                    <span class="checkbox-box"></span>
+                                    Enable Email Notifications
+                                </label>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                <div>
+                                    <label for="setting-smtp-host" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">SMTP Host</label>
+                                    <input type="text" id="setting-smtp-host" class="form-control" placeholder="smtp.gmail.com">
+                                </div>
+                                <div>
+                                    <label for="setting-smtp-port" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">SMTP Port</label>
+                                    <input type="text" id="setting-smtp-port" class="form-control" placeholder="587">
+                                </div>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                <div>
+                                    <label for="setting-smtp-user" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">SMTP User</label>
+                                    <input type="text" id="setting-smtp-user" class="form-control" placeholder="user@gmail.com">
+                                </div>
+                                <div>
+                                    <label for="setting-smtp-password" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">SMTP Password</label>
+                                    <input type="password" id="setting-smtp-password" class="form-control" placeholder="••••••••">
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label for="setting-smtp-from">From Email Address</label>
+                                <input type="email" id="setting-smtp-from" class="form-control" placeholder="no-reply@animoguard.com">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 15px;">
+                                <label for="setting-alert-recipients">Recipient Emails (comma-separated)</label>
+                                <input type="text" id="setting-alert-recipients" class="form-control" placeholder="admin@domain.com, security@domain.com">
+                            </div>
+                            <div style="display: flex; gap: 10px;">
+                                <button class="btn-primary" onclick="saveEmailSettings()">Save Email Config</button>
+                                <button class="btn-secondary" onclick="testEmailSettings()">Send Test Email</button>
+                            </div>
+                            <div id="email-settings-status" class="action-status" style="margin-top: 10px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- SMS Notification Configuration -->
+                    <div class="bento-card settings-panel col-span-2">
+                        <div class="card-header">
+                            <h2>SMS Alerts (Twilio)</h2>
+                        </div>
+                        <div class="settings-form">
+                            <div class="form-group">
+                                <label class="consent-label" style="margin-bottom: 15px;">
+                                    <input type="checkbox" id="setting-sms-alerts-enabled">
+                                    <span class="checkbox-box"></span>
+                                    Enable SMS Notifications
+                                </label>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                                <div>
+                                    <label for="setting-twilio-sid" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">Account SID</label>
+                                    <input type="text" id="setting-twilio-sid" class="form-control" placeholder="AC...">
+                                </div>
+                                <div>
+                                    <label for="setting-twilio-token" style="display: block; color: #94a3b8; font-size: 0.8rem; margin-bottom: 4px;">Auth Token</label>
+                                    <input type="password" id="setting-twilio-token" class="form-control" placeholder="••••••••">
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label for="setting-twilio-from">Twilio Outgoing Number</label>
+                                <input type="text" id="setting-twilio-from" class="form-control" placeholder="+1234567890">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 15px;">
+                                <label for="setting-sms-recipients">Recipient Phone Numbers (comma-separated)</label>
+                                <input type="text" id="setting-sms-recipients" class="form-control" placeholder="+19876543210, +15555555555">
+                            </div>
+                            <div style="display: flex; gap: 10px;">
+                                <button class="btn-primary" onclick="saveSmsSettings()">Save SMS Config</button>
+                                <button class="btn-secondary" onclick="testSmsSettings()">Send Test SMS</button>
+                            </div>
+                            <div id="sms-settings-status" class="action-status" style="margin-top: 10px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Registration Modal (With Consent Gate) -->
+    <div id="register-modal" class="modal-overlay" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Register New Face</h2>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Registering biometric details trains the AI index. Please fill out details and authorize storage.</p>
+                <input type="text" id="reg-name" placeholder="Full Name" autocomplete="off" class="form-control">
+                <input type="hidden" id="reg-index" value="0">
+                
+                <div class="consent-container">
+                    <label class="consent-label">
+                        <input type="checkbox" id="reg-consent">
+                        <span class="checkbox-box"></span>
+                        I consent to the capture, processing, and localized storage of my facial biometrics for identity verification.
+                    </label>
+                </div>
+
+                <div class="modal-actions">
+                    <button class="cancel-btn" onclick="closeModal()">Cancel</button>
+                    <button class="submit-btn" id="confirm-reg" onclick="submitRegistration()">Register & Train</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+
+</html>
